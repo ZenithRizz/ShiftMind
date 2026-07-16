@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>ShiftMind — FIFA World Cup 2026 Stadium Coordination Agent</title>
+<link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+<header class="topbar">
+  <div>
+    <h1>ShiftMind</h1>
+    <p class="subtitle">Agentic fan &amp; volunteer coordination for FIFA World Cup 2026 stadiums</p>
+  </div>
+  <div id="backend-badge" class="badge">checking backend…</div>
+</header>
+
+<nav class="tabs">
+  <button class="tab-btn active" data-tab="fan">Fan Request</button>
+  <button class="tab-btn" data-tab="volunteer">Volunteer</button>
+  <button class="tab-btn" data-tab="supervisor">Supervisor &amp; Demo</button>
+</nav>
+
+<main>
+  <section id="tab-fan" class="tab-panel active">
+    <h2>Submit a fan request</h2>
+    <p class="hint">Simulates a fan scanning a stadium QR code and describing what they need, in their own language.</p>
+    <form id="fan-form">
+      <label>Fan name/ID <input name="fan_id" value="maria" required /></label>
+      <label>Zone
+        <select name="zone">
+          <option>Gate A</option>
+          <option>Gate B</option>
+          <option selected>Gate C</option>
+        </select>
+      </label>
+      <label>Language
+        <select name="language">
+          <option value="en">English</option>
+          <option value="es" selected>Español</option>
+          <option value="fr">Français</option>
+          <option value="pt">Português</option>
+          <option value="ar">العربية</option>
+        </select>
+      </label>
+      <label>What do you need help with?
+        <textarea name="text" rows="3" placeholder="e.g. Necesito una silla de ruedas para llegar a mi asiento">Necesito una silla de ruedas y ayuda para llegar a mi asiento cerca de la puerta C.</textarea>
+      </label>
+      <div class="quick-picks">
+        <button type="button" data-fill="Necesito una silla de ruedas y ayuda para llegar a mi asiento cerca de la puerta C.">Accessibility</button>
+        <button type="button" data-fill="Perdí a mi hijo cerca de la puerta C, por favor ayuda.">Lost child</button>
+        <button type="button" data-fill="Alguien se desmayó cerca de la puerta C, necesita atención médica urgente.">Medical</button>
+        <button type="button" data-fill="No entiendo el anuncio que acaban de hacer por los altavoces.">Translation help</button>
+      </div>
+      <button type="submit" class="primary">Send request</button>
+    </form>
+    <div id="fan-log" class="log"></div>
+  </section>
+
+  <section id="tab-volunteer" class="tab-panel">
+    <h2>Volunteer check-in</h2>
+    <p class="hint">Simulates a volunteer's chat: report status, finish a task, or flag a new incident.</p>
+    <form id="volunteer-form">
+      <label>Volunteer
+        <select name="volunteer_id" id="volunteer-select"></select>
+      </label>
+      <label>Message
+        <textarea name="text" rows="2" placeholder="e.g. Done, task resolved."></textarea>
+      </label>
+      <div class="quick-picks">
+        <button type="button" data-fill="I'm free now.">I'm free</button>
+        <button type="button" data-fill="Done, task resolved.">Done with task</button>
+        <button type="button" data-fill="I'm busy with a fan right now.">I'm busy</button>
+        <button type="button" data-fill="Gate is getting overcrowded, this looks unsafe.">Report incident</button>
+      </div>
+      <button type="submit" class="primary">Send update</button>
+    </form>
+    <div id="volunteer-log" class="log"></div>
+  </section>
+
+  <section id="tab-supervisor" class="tab-panel">
+    <h2>Supervisor view &amp; scripted demo</h2>
+    <div class="button-row">
+      <button id="run-demo" class="primary">Run scripted demo</button>
+      <button id="reset-shift">Reset shift</button>
+      <button id="refresh-view">Refresh view</button>
+    </div>
+
+    <div id="demo-transcript"></div>
+
+    <h3>Tasks</h3>
+    <table id="tasks-table"><thead><tr><th>ID</th><th>Category</th><th>Severity</th><th>Zone</th><th>Status</th><th>Volunteer</th></tr></thead><tbody></tbody></table>
+
+    <h3>Volunteers</h3>
+    <table id="volunteers-table"><thead><tr><th>Name</th><th>Language</th><th>Zone</th><th>Status</th></tr></thead><tbody></tbody></table>
+
+    <h3>Escalations</h3>
+    <ul id="escalations-list"></ul>
+
+    <h3>Event log</h3>
+    <ul id="event-log"></ul>
+  </section>
+</main>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
