@@ -57,6 +57,16 @@ class ClaudeBackend:
         self.client = anthropic.Anthropic()
         self.model = os.environ.get("ANTHROPIC_MODEL", "claude-sonnet-5")
 
+    def generate_text(self, system: str, user: str) -> str:
+        """Single-turn generation with no tools — used by the wayfinding
+        feature (app/wayfinding.py), which is a self-contained Q&A rather
+        than a state-mutating orchestrator turn."""
+        response = self.client.messages.create(
+            model=self.model, max_tokens=300, system=system,
+            messages=[{"role": "user", "content": user}],
+        )
+        return "".join(block.text for block in response.content if block.type == "text").strip()
+
     def run_turn(self, state: ShiftState, user_message: str) -> str:
         tools = ToolExecutor(state)
         messages: list[dict[str, Any]] = [{"role": "user", "content": user_message}]

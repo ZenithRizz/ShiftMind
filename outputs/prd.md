@@ -2,6 +2,8 @@
 
 **Input source:** `outputs/hackathon-strategy.md` (Selected Project + Build Constraints sections), as revised after the user asked to broaden scope from volunteers-only to fans-and-volunteers together.
 
+**Post-build addendum:** after the initial build, the user reviewed it and asked for four changes not in the original scope below: (1) a role-select landing screen ("are you a fan, volunteer, or supervisor?") instead of always-visible tabs, (2) an AI-generated seat finder for fans, (3) an AI-generated food/amenity finder for fans, (4) an AI-generated task-location finder for volunteers, and (5) SQLite persistence so shift state survives a restart (the original MVP scope deliberately chose in-memory-only). These are implemented in `app/venue.py`, `app/wayfinding.py`, `app/db.py`, and the reworked `static/` frontend — this PRD body below reflects the original plan and is kept as historical record rather than rewritten; the README's Architecture/Scope Notes sections are the source of truth for current scope.
+
 ---
 
 ## 1. Product Vision

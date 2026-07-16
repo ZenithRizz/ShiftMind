@@ -12,72 +12,132 @@
     <h1>ShiftMind</h1>
     <p class="subtitle">Agentic fan &amp; volunteer coordination for FIFA World Cup 2026 stadiums</p>
   </div>
-  <div id="backend-badge" class="badge">checking backend…</div>
+  <div class="topbar-right">
+    <div id="backend-badge" class="badge">checking backend…</div>
+    <button id="switch-role" class="linklike" hidden>Switch role</button>
+  </div>
 </header>
 
-<nav class="tabs">
-  <button class="tab-btn active" data-tab="fan">Fan Request</button>
-  <button class="tab-btn" data-tab="volunteer">Volunteer</button>
-  <button class="tab-btn" data-tab="supervisor">Supervisor &amp; Demo</button>
-</nav>
-
 <main>
-  <section id="tab-fan" class="tab-panel active">
-    <h2>Submit a fan request</h2>
-    <p class="hint">Simulates a fan scanning a stadium QR code and describing what they need, in their own language.</p>
-    <form id="fan-form">
-      <label>Fan name/ID <input name="fan_id" value="maria" required /></label>
-      <label>Zone
-        <select name="zone">
-          <option>Gate A</option>
-          <option>Gate B</option>
-          <option selected>Gate C</option>
-        </select>
-      </label>
-      <label>Language
-        <select name="language">
-          <option value="en">English</option>
-          <option value="es" selected>Español</option>
-          <option value="fr">Français</option>
-          <option value="pt">Português</option>
-          <option value="ar">العربية</option>
-        </select>
-      </label>
-      <label>What do you need help with?
-        <textarea name="text" rows="3" placeholder="e.g. Necesito una silla de ruedas para llegar a mi asiento">Necesito una silla de ruedas y ayuda para llegar a mi asiento cerca de la puerta C.</textarea>
-      </label>
-      <div class="quick-picks">
-        <button type="button" data-fill="Necesito una silla de ruedas y ayuda para llegar a mi asiento cerca de la puerta C.">Accessibility</button>
-        <button type="button" data-fill="Perdí a mi hijo cerca de la puerta C, por favor ayuda.">Lost child</button>
-        <button type="button" data-fill="Alguien se desmayó cerca de la puerta C, necesita atención médica urgente.">Medical</button>
-        <button type="button" data-fill="No entiendo el anuncio que acaban de hacer por los altavoces.">Translation help</button>
-      </div>
-      <button type="submit" class="primary">Send request</button>
-    </form>
-    <div id="fan-log" class="log"></div>
+  <!-- ROLE SELECT LANDING -->
+  <section id="role-select" class="tab-panel active">
+    <h2>Who are you?</h2>
+    <p class="hint">ShiftMind adapts to how you're using the stadium today.</p>
+    <div class="role-grid">
+      <button class="role-card" data-role="fan">
+        <span class="role-emoji">🎟️</span>
+        <span class="role-title">Fan / Attendee</span>
+        <span class="role-desc">Ask for help, find your seat, or find food nearby.</span>
+      </button>
+      <button class="role-card" data-role="volunteer">
+        <span class="role-emoji">🙋</span>
+        <span class="role-title">Volunteer</span>
+        <span class="role-desc">Check in, report status, get dispatched, find your task.</span>
+      </button>
+      <button class="role-card" data-role="supervisor">
+        <span class="role-emoji">🧭</span>
+        <span class="role-title">Supervisor</span>
+        <span class="role-desc">Live shift view, escalations, and the scripted demo.</span>
+      </button>
+    </div>
   </section>
 
+  <!-- FAN -->
+  <section id="tab-fan" class="tab-panel">
+    <h2>Fan help</h2>
+
+    <div class="card">
+      <h3>Submit a request</h3>
+      <p class="hint">Simulates scanning a stadium QR code and describing what you need, in your own language.</p>
+      <form id="fan-form">
+        <label>Fan name/ID <input name="fan_id" value="maria" required /></label>
+        <label>Zone
+          <select name="zone" class="fan-zone">
+            <option>Gate A</option>
+            <option>Gate B</option>
+            <option selected>Gate C</option>
+          </select>
+        </label>
+        <label>Language
+          <select name="language" class="fan-language">
+            <option value="en">English</option>
+            <option value="es" selected>Español</option>
+            <option value="fr">Français</option>
+            <option value="pt">Português</option>
+            <option value="ar">العربية</option>
+          </select>
+        </label>
+        <label>What do you need help with?
+          <textarea name="text" rows="3">Necesito una silla de ruedas y ayuda para llegar a mi asiento cerca de la puerta C.</textarea>
+        </label>
+        <div class="quick-picks">
+          <button type="button" data-fill="Necesito una silla de ruedas y ayuda para llegar a mi asiento cerca de la puerta C.">Accessibility</button>
+          <button type="button" data-fill="Perdí a mi hijo cerca de la puerta C, por favor ayuda.">Lost child</button>
+          <button type="button" data-fill="Alguien se desmayó cerca de la puerta C, necesita atención médica urgente.">Medical</button>
+          <button type="button" data-fill="No entiendo el anuncio que acaban de hacer por los altavoces.">Translation help</button>
+        </div>
+        <button type="submit" class="primary">Send request</button>
+      </form>
+      <div id="fan-log" class="log"></div>
+    </div>
+
+    <div class="card">
+      <h3>Find my seat</h3>
+      <p class="hint">Uses the zone/language above as your current position and language.</p>
+      <form id="seat-form">
+        <label>Your ticket <input name="seat_text" placeholder="e.g. Section 134, Row 12, Seat 5" value="Section 134, Row 12, Seat 5" required /></label>
+        <button type="submit" class="primary">Get directions</button>
+      </form>
+      <div id="seat-log" class="log"></div>
+    </div>
+
+    <div class="card">
+      <h3>Find food nearby</h3>
+      <form id="food-form">
+        <button type="submit" class="primary">Find food near me</button>
+      </form>
+      <div id="food-log" class="log"></div>
+    </div>
+  </section>
+
+  <!-- VOLUNTEER -->
   <section id="tab-volunteer" class="tab-panel">
     <h2>Volunteer check-in</h2>
-    <p class="hint">Simulates a volunteer's chat: report status, finish a task, or flag a new incident.</p>
-    <form id="volunteer-form">
+
+    <div class="card">
       <label>Volunteer
         <select name="volunteer_id" id="volunteer-select"></select>
       </label>
-      <label>Message
-        <textarea name="text" rows="2" placeholder="e.g. Done, task resolved."></textarea>
-      </label>
-      <div class="quick-picks">
-        <button type="button" data-fill="I'm free now.">I'm free</button>
-        <button type="button" data-fill="Done, task resolved.">Done with task</button>
-        <button type="button" data-fill="I'm busy with a fan right now.">I'm busy</button>
-        <button type="button" data-fill="Gate is getting overcrowded, this looks unsafe.">Report incident</button>
-      </div>
-      <button type="submit" class="primary">Send update</button>
-    </form>
-    <div id="volunteer-log" class="log"></div>
+    </div>
+
+    <div class="card">
+      <h3>Report status</h3>
+      <p class="hint">Simulates a volunteer's chat: report status, finish a task, or flag a new incident.</p>
+      <form id="volunteer-form">
+        <label>Message
+          <textarea name="text" rows="2" placeholder="e.g. Done, task resolved."></textarea>
+        </label>
+        <div class="quick-picks">
+          <button type="button" data-fill="I'm free now.">I'm free</button>
+          <button type="button" data-fill="Done, task resolved.">Done with task</button>
+          <button type="button" data-fill="I'm busy with a fan right now.">I'm busy</button>
+          <button type="button" data-fill="Gate is getting overcrowded, this looks unsafe.">Report incident</button>
+        </div>
+        <button type="submit" class="primary">Send update</button>
+      </form>
+      <div id="volunteer-log" class="log"></div>
+    </div>
+
+    <div class="card">
+      <h3>Where's my task?</h3>
+      <form id="task-location-form">
+        <button type="submit" class="primary">Find my task location</button>
+      </form>
+      <div id="task-location-log" class="log"></div>
+    </div>
   </section>
 
+  <!-- SUPERVISOR -->
   <section id="tab-supervisor" class="tab-panel">
     <h2>Supervisor view &amp; scripted demo</h2>
     <div class="button-row">

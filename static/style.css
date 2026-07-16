@@ -47,6 +47,9 @@ body {
   border: 1px solid var(--border); color: var(--muted); white-space: nowrap;
 }
 .badge.live { color: var(--accent); border-color: var(--accent); }
+.topbar-right { display: flex; align-items: center; gap: 0.9rem; }
+.linklike { background: none; border: none; color: var(--muted); text-decoration: underline; cursor: pointer; font-size: 0.85rem; padding: 0; }
+.linklike:hover { color: var(--text); }
 
 .tabs { display: flex; gap: 0.5rem; padding: 0 1.5rem; border-bottom: 1px solid var(--border); }
 .tab-btn {
@@ -62,7 +65,21 @@ main { max-width: 900px; margin: 0 auto; padding: 1.5rem; }
 h2 { margin-top: 0; }
 .hint { color: var(--muted); font-size: 0.9rem; }
 
-form { display: flex; flex-direction: column; gap: 0.9rem; background: var(--panel); padding: 1.25rem; border-radius: 12px; border: 1px solid var(--border); }
+.card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 1.25rem; margin-bottom: 1.25rem; }
+.card h3 { margin-top: 0; }
+
+.role-grid { display: flex; gap: 1rem; flex-wrap: wrap; margin-top: 1.25rem; }
+.role-card {
+  flex: 1 1 220px; display: flex; flex-direction: column; align-items: flex-start; gap: 0.45rem;
+  background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+  padding: 1.5rem; cursor: pointer; text-align: left; color: var(--text);
+}
+.role-card:hover { border-color: var(--accent); }
+.role-emoji { font-size: 1.8rem; }
+.role-title { font-weight: 700; font-size: 1.1rem; }
+.role-desc { color: var(--muted); font-size: 0.85rem; }
+
+form { display: flex; flex-direction: column; gap: 0.9rem; }
 label { display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.9rem; color: var(--muted); }
 input, select, textarea {
   font: inherit; padding: 0.5rem 0.6rem; border-radius: 8px;
@@ -94,6 +111,11 @@ button:not(.primary) {
   padding: 0.6rem 0.85rem; font-size: 0.9rem;
 }
 .log-entry.error { border-color: var(--danger); color: var(--danger); }
+.ai-tag {
+  display: inline-block; margin-left: 0.5rem; font-size: 0.68rem; padding: 0.1rem 0.5rem;
+  border-radius: 999px; border: 1px solid var(--accent); color: var(--accent); vertical-align: middle;
+}
+.ai-tag.offline { border-color: var(--muted); color: var(--muted); }
 
 table { width: 100%; border-collapse: collapse; margin-bottom: 1.5rem; font-size: 0.85rem; }
 th, td { text-align: left; padding: 0.45rem 0.6rem; border-bottom: 1px solid var(--border); }

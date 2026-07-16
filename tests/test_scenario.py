@@ -7,7 +7,7 @@ from app.state import ShiftState
 
 
 def test_scripted_demo_closes_the_loop_and_escalates():
-    state = ShiftState()
+    state = ShiftState(persist=False)  # keep the test isolated from the app's real shiftmind.db
     transcript = run_scripted_demo(state)
 
     steps = {t["step"]: t for t in transcript}

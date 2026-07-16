@@ -15,6 +15,7 @@ from app.agent import process_fan_request, process_volunteer_update
 from app.llm import get_backend
 from app.scenario import run_scripted_demo
 from app.state import ShiftState
+from app import wayfinding
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 
@@ -32,6 +33,23 @@ class FanRequestIn(BaseModel):
 class VolunteerUpdateIn(BaseModel):
     volunteer_id: str
     text: str
+
+
+class SeatFinderIn(BaseModel):
+    fan_id: str
+    language: str
+    from_zone: str
+    seat_text: str
+
+
+class FoodFinderIn(BaseModel):
+    fan_id: str
+    language: str
+    from_zone: str
+
+
+class TaskLocationIn(BaseModel):
+    volunteer_id: str
 
 
 @app.get("/api/health")
@@ -71,6 +89,34 @@ def volunteer_update(payload: VolunteerUpdateIn) -> dict:
 @app.get("/api/volunteer/{volunteer_id}/inbox")
 def volunteer_inbox(volunteer_id: str) -> dict:
     return {"volunteer_id": volunteer_id, "messages": state.volunteer_inbox.get(volunteer_id, [])}
+
+
+@app.post("/api/fan/find_seat")
+def find_seat(payload: SeatFinderIn) -> dict:
+    if not payload.seat_text.strip():
+        raise HTTPException(status_code=400, detail="seat_text must not be empty")
+    directions, used_ai = wayfinding.seat_directions(payload.language, payload.seat_text, payload.from_zone)
+    return {"directions": directions, "used_ai": used_ai}
+
+
+@app.post("/api/fan/find_food")
+def find_food(payload: FoodFinderIn) -> dict:
+    suggestions, used_ai = wayfinding.food_suggestions(payload.language, payload.from_zone)
+    return {"suggestions": suggestions, "used_ai": used_ai}
+
+
+@app.post("/api/volunteer/find_task_location")
+def find_task_location(payload: TaskLocationIn) -> dict:
+    vol = state.volunteers.get(payload.volunteer_id)
+    if vol is None:
+        raise HTTPException(status_code=404, detail="unknown volunteer_id")
+    if vol.current_task is None:
+        return {"directions": None, "used_ai": False, "detail": "No task currently assigned."}
+    task = state.tasks.get(vol.current_task)
+    if task is None:
+        return {"directions": None, "used_ai": False, "detail": "No task currently assigned."}
+    directions, used_ai = wayfinding.task_directions(vol.language, vol.zone, task.zone)
+    return {"directions": directions, "used_ai": used_ai, "task_id": task.id, "task_zone": task.zone}
 
 
 @app.get("/api/supervisor/view")

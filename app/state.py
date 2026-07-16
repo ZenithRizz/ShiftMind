@@ -1,22 +1,23 @@
-"""In-memory shift state graph shared by fans, volunteers, and the supervisor view.
+"""Shift state graph shared by fans, volunteers, and the supervisor view.
 
 This is the piece that makes ShiftMind an agent rather than a chatbot: every
 fan request and volunteer update mutates the same live graph, and later
 decisions (dispatch, escalation) are made against the accumulated state, not
 just the latest message.
+
+State is persisted to SQLite (see `app/db.py`) after every mutation, so a
+server restart resumes the same shift instead of losing everything.
 """
 from __future__ import annotations
 
-import itertools
 import time
 from dataclasses import dataclass, field
 from typing import Literal
 
+from app import db
+
 TaskStatus = Literal["new", "queued", "assigned", "en_route", "resolved"]
 VolunteerStatus = Literal["available", "busy"]
-
-_task_ids = itertools.count(1)
-_escalation_ids = itertools.count(1)
 
 
 @dataclass
@@ -64,11 +65,14 @@ class Event:
 
 
 class ShiftState:
-    """Single-shift, single-stadium state graph. In-memory by design — see
-    PRD Non-Functional Requirements: multi-shift/multi-stadium persistence is
-    explicitly post-hackathon scope."""
+    """Single-shift, single-stadium state graph, persisted to SQLite so a
+    restart resumes rather than resets. Multi-shift/multi-stadium persistence
+    remains explicitly post-hackathon scope — see outputs/prd.md."""
 
-    def __init__(self) -> None:
+    def __init__(self, persist: bool = True) -> None:
+        self.persist = persist
+        self._next_task_id = 1
+        self._next_escalation_id = 1
         self.tasks: dict[int, Task] = {}
         self.volunteers: dict[str, Volunteer] = {}
         self.escalations: list[Escalation] = []
@@ -76,9 +80,49 @@ class ShiftState:
         self.fan_inbox: dict[str, list[str]] = {}
         self.volunteer_inbox: dict[str, list[str]] = {}
         self.pending_clarification: dict[str, str] = {}
-        self.seed()
+
+        loaded = db.load_state() if persist else None
+        if loaded:
+            self._load(loaded)
+        else:
+            self.seed()
+
+    # -- persistence -------------------------------------------------------
+    def _to_dict(self) -> dict:
+        return {
+            "next_task_id": self._next_task_id,
+            "next_escalation_id": self._next_escalation_id,
+            "tasks": [t.__dict__ | {} for t in self.tasks.values()],
+            "volunteers": [
+                v.__dict__ | {"seen_task_types": sorted(v.seen_task_types)}
+                for v in self.volunteers.values()
+            ],
+            "escalations": [e.__dict__ for e in self.escalations],
+            "event_log": [e.__dict__ for e in self.event_log],
+            "fan_inbox": self.fan_inbox,
+            "volunteer_inbox": self.volunteer_inbox,
+        }
+
+    def _load(self, data: dict) -> None:
+        self._next_task_id = data.get("next_task_id", 1)
+        self._next_escalation_id = data.get("next_escalation_id", 1)
+        self.tasks = {t["id"]: Task(**t) for t in data.get("tasks", [])}
+        self.volunteers = {
+            v["id"]: Volunteer(**(v | {"seen_task_types": set(v.get("seen_task_types", []))}))
+            for v in data.get("volunteers", [])
+        }
+        self.escalations = [Escalation(**e) for e in data.get("escalations", [])]
+        self.event_log = [Event(**e) for e in data.get("event_log", [])]
+        self.fan_inbox = data.get("fan_inbox", {})
+        self.volunteer_inbox = data.get("volunteer_inbox", {})
+
+    def _save(self) -> None:
+        if self.persist:
+            db.save_state(self._to_dict())
 
     def seed(self) -> None:
+        self._next_task_id = 1
+        self._next_escalation_id = 1
         self.volunteers.clear()
         self.tasks.clear()
         self.escalations.clear()
@@ -96,14 +140,16 @@ class ShiftState:
 
     def log(self, kind: str, detail: str) -> None:
         self.event_log.append(Event(timestamp=time.time(), kind=kind, detail=detail))
+        self._save()
 
     # -- tasks -----------------------------------------------------------
     def create_task(self, category: str, description: str, zone: str, language: str,
                      fan_id: str, severity: int) -> Task:
         task = Task(
-            id=next(_task_ids), category=category, description=description,
+            id=self._next_task_id, category=category, description=description,
             zone=zone, language=language, fan_id=fan_id, severity=severity,
         )
+        self._next_task_id += 1
         self.tasks[task.id] = task
         self.log("task_created", f"Task {task.id} ({category}, severity {severity}) in {zone} for fan {fan_id}.")
         return task
@@ -139,7 +185,8 @@ class ShiftState:
 
     # -- escalations -------------------------------------------------------
     def escalate(self, task: Task, brief: dict) -> Escalation:
-        esc = Escalation(id=next(_escalation_ids), task_id=task.id, brief=brief, timestamp=time.time())
+        esc = Escalation(id=self._next_escalation_id, task_id=task.id, brief=brief, timestamp=time.time())
+        self._next_escalation_id += 1
         self.escalations.append(esc)
         self.log("escalation", f"Task {task.id} escalated to supervisor: {brief.get('summary', '')}")
         return esc

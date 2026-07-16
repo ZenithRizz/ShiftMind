@@ -10,19 +10,21 @@ Each World Cup 2026 host stadium runs on a temporary, multilingual volunteer wor
 
 ## The idea
 
-ShiftMind is a single **stateful agent** that fans and volunteers both talk to. A fan submits a request in their own language (simulating a stadium QR-code entry point); the same orchestrator agent triages it, dispatches a translated instruction to the nearest available volunteer (with a just-in-time translated training card if it's a task type that volunteer hasn't handled yet in this shift), escalates automatically to a human supervisor if severity is high, and — when the volunteer marks it resolved — sends the fan a translated confirmation. Volunteer status updates (busy/free/done) update the same live shift state, so a task that was queued because everyone was busy gets dispatched the moment someone reports being free again.
+ShiftMind is a single **stateful agent** that fans and volunteers both talk to. The app opens by asking who you are — **Fan/Attendee**, **Volunteer**, or **Supervisor** — and routes you into the right experience. A fan submits a request in their own language (simulating a stadium QR-code entry point); the same orchestrator agent triages it, dispatches a translated instruction to the nearest available volunteer (with a just-in-time translated training card if it's a task type that volunteer hasn't handled yet in this shift), escalates automatically to a human supervisor if severity is high, and — when the volunteer marks it resolved — sends the fan a translated confirmation. Volunteer status updates (busy/free/done) update the same live shift state, so a task that was queued because everyone was busy gets dispatched the moment someone reports being free again.
+
+Beyond the core coordination loop, fans and volunteers also get **AI-generated wayfinding**: fans can ask ShiftMind to find their seat or the nearest food stalls, and volunteers can ask where their currently-assigned task is — all generated from a small seeded stadium layout (`app/venue.py`) rather than hardcoded copy, so directions change with wherever the person actually is and wherever the task actually got dispatched.
 
 This is deliberately **not** another fan-concierge chatbot layered next to a separate volunteer dashboard — see `outputs/hackathon-strategy.md` for the competitive research (an existing GitHub entry and FIFA's own official app already cover that ground) that led to this closed-loop, single-agent design instead.
 
 ## GenAI usage (mandatory requirement)
 
-The orchestrator (`app/llm.py`, `ClaudeBackend`) runs a genuine Claude **tool-use loop**: Claude receives the incoming event (a fan request or volunteer update) plus a set of tools (`create_task`, `assign_or_queue`, `escalate`, `send_fan_message`, `send_volunteer_message`, `update_volunteer_status`, `resolve_task`, `get_queued_tasks` — see `app/tools.py`) and decides, turn by turn, which tools to call and in what order, including writing the translated fan/volunteer-facing messages itself. This is the multi-step, stateful agentic reasoning the hackathon's GenAI-mandatory requirement is built around — not a single prompt-in/response-out wrapper.
+The orchestrator (`app/llm.py`, `ClaudeBackend`) runs a genuine Claude **tool-use loop**: Claude receives the incoming event (a fan request or volunteer update) plus a set of tools (`create_task`, `assign_or_queue`, `escalate`, `send_fan_message`, `send_volunteer_message`, `update_volunteer_status`, `resolve_task`, `get_queued_tasks` — see `app/tools.py`) and decides, turn by turn, which tools to call and in what order, including writing the translated fan/volunteer-facing messages itself. This is the multi-step, stateful agentic reasoning the hackathon's GenAI-mandatory requirement is built around — not a single prompt-in/response-out wrapper. The wayfinding features (`app/wayfinding.py`) are a second, simpler GenAI surface: single-turn Claude calls that turn structured venue facts into natural-language directions.
 
-**Run with `ANTHROPIC_API_KEY` set to exercise this real GenAI path** — that is the actual submission being evaluated.
+**Run with `ANTHROPIC_API_KEY` set to exercise this real GenAI path** — that is the actual submission being evaluated. Every AI-generated message in the UI is tagged **🤖 Live Claude** or **⚙️ offline template** so it's never ambiguous which one produced a given response.
 
 ### Offline demo mode
 
-If no `ANTHROPIC_API_KEY` is set, the app falls back to a deterministic, keyword-based `OfflineBackend` that calls the exact same tools in a fixed sequence, purely so anyone cloning the repo can try the demo in seconds with zero setup. It is clearly not GenAI — it exists for convenience, not for grading. **Please run the app with a real key for the actual demo/evaluation.**
+If no `ANTHROPIC_API_KEY` is set, the app falls back to a deterministic, keyword-based `OfflineBackend` (and matching templates in `app/wayfinding.py`) that calls the exact same tools/logic in a fixed sequence, purely so anyone cloning the repo can try the demo in seconds with zero setup. It is clearly not GenAI — it exists for convenience, not for grading, and is visibly labeled as such in the UI. **Please run the app with a real key for the actual demo/evaluation.**
 
 ## Running it
 
@@ -38,10 +40,12 @@ export $(cat .env | xargs)  # or use a tool like python-dotenv / your shell's en
 uvicorn app.main:app --reload
 ```
 
-Then open `http://127.0.0.1:8000`. Three tabs:
-- **Fan Request** — submit a request as a fan, in any language, from any gate.
-- **Volunteer** — report status/incidents as one of the three seeded volunteers (Jordan/English/Gate C, Lucia/Spanish/Gate A, Amara/French/Gate B).
-- **Supervisor & Demo** — live shift-state view (tasks, roster, escalations, event log), a **"Run scripted demo"** button that plays a fixed 5-step scenario end-to-end (see below), and a reset button.
+Then open `http://127.0.0.1:8000`. It opens on a **"Who are you?"** screen — pick a role (use "Switch role" in the header to change later):
+- **Fan / Attendee** — submit a help request in any language from any gate, find your seat (type any ticket text, e.g. "Section 134, Row 12, Seat 5"), or find nearby food stalls.
+- **Volunteer** — report status/incidents as one of the three seeded volunteers (Jordan/English/Gate C, Lucia/Spanish/Gate A, Amara/French/Gate B), and ask "Where's my task?" once you've been dispatched something.
+- **Supervisor** — live shift-state view (tasks, roster, escalations, event log), a **"Run scripted demo"** button that plays a fixed 5-step scenario end-to-end (see below), and a reset button.
+
+State now persists to a local `shiftmind.db` (SQLite) between restarts — delete that file (or use "Reset shift") to start over.
 
 ## The scripted demo (`app/scenario.py`)
 
@@ -68,18 +72,21 @@ pytest tests/
 
 ```
 app/
-  state.py    — in-memory shift-state graph (tasks, volunteers, escalations, event log)
-  tools.py    — tool schemas + executors the agent acts through
-  llm.py      — ClaudeBackend (real tool-use loop) and OfflineBackend (deterministic fallback)
-  agent.py    — turns a fan/volunteer event into a backend call, reads back the resulting messages
-  scenario.py — the scripted 5-step demo
-  main.py     — FastAPI app (endpoints + static file serving)
-static/       — plain HTML/CSS/JS frontend (no build step, no CDN dependencies)
-outputs/      — hackathon-strategy.md and prd.md (planning artifacts behind this build)
+  state.py      — shift-state graph (tasks, volunteers, escalations, event log), persisted via db.py
+  db.py         — minimal SQLite persistence (single JSON blob, see "Scope notes" below)
+  tools.py      — tool schemas + executors the orchestrator agent acts through
+  llm.py        — ClaudeBackend (real tool-use loop + single-turn generate_text) and OfflineBackend
+  agent.py      — turns a fan/volunteer event into a backend call, reads back the resulting messages
+  venue.py      — small seeded stadium layout (zones, section-to-gate mapping, food stalls)
+  wayfinding.py — seat finder / food finder / task-location finder (AI-generated directions)
+  scenario.py   — the scripted 5-step demo
+  main.py       — FastAPI app (endpoints + static file serving)
+static/         — plain HTML/CSS/JS frontend: role-select landing + Fan/Volunteer/Supervisor views
+outputs/        — hackathon-strategy.md and prd.md (planning artifacts behind this build)
 ```
 
 No local model weights, no bundled datasets, no frontend build artifacts — the repo stays well under the 10MB submission limit by construction.
 
-## Scope notes (hackathon MVP)
+## Scope notes
 
-Single stadium, single shift, in-memory state (no persistence across restarts), 3 seeded volunteers, English/Spanish/French fully supported in offline mode (other languages route through the real Claude path or fall back to English with a note). Real IoT/CV crowd sensors, production auth, native mobile apps, real SMS/telephony, and multi-stadium support are explicitly out of scope — see `outputs/prd.md` for the full MoSCoW breakdown and rationale.
+Single stadium, single shift. State persists to a local SQLite file (`shiftmind.db`, gitignored) as a single JSON blob rewritten after every mutation — deliberately simple rather than a normalized relational schema, since the actual requirement is "survives a restart," not multi-shift/multi-stadium history (that remains post-hackathon scope). 3 seeded volunteers; English/Spanish/French fully supported in offline mode (other languages route through the real Claude path or fall back to English with a note). Wayfinding runs on a small hand-authored venue layout, not real geodata. Real IoT/CV crowd sensors, production auth, native mobile apps, real SMS/telephony, and multi-stadium support are explicitly out of scope — see `outputs/prd.md` for the full MoSCoW breakdown and rationale (note: the PRD predates the wayfinding features and the role-select flow, added afterward at the user's request; the architecture section above is the source of truth for current scope).

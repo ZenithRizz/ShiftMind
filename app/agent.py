@@ -33,6 +33,7 @@ def process_fan_request(state: ShiftState, fan_id: str, text: str, zone: str, la
     return {
         "fan_id": fan_id,
         "messages": _new_messages(state.fan_inbox, fan_id, before),
+        "used_ai": backend.__class__.__name__ == "ClaudeBackend",
     }
 
 
@@ -52,4 +53,5 @@ def process_volunteer_update(state: ShiftState, volunteer_id: str, text: str) ->
     return {
         "volunteer_id": volunteer_id,
         "messages": _new_messages(state.volunteer_inbox, volunteer_id, before),
+        "used_ai": backend.__class__.__name__ == "ClaudeBackend",
     }

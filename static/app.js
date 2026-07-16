@@ -11,17 +11,26 @@ async function api(path, options) {
   return body;
 }
 
-function switchTab(name) {
-  $$(".tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
-  $$(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === `tab-${name}`));
+// ---- role-select landing ----------------------------------------------
+function showPanel(id) {
+  $$(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === id));
+  $("#switch-role").hidden = id === "role-select";
 }
-$$(".tab-btn").forEach((btn) => btn.addEventListener("click", () => switchTab(btn.dataset.tab)));
+$$(".role-card").forEach((card) => {
+  card.addEventListener("click", () => showPanel(`tab-${card.dataset.role}`));
+});
+$("#switch-role").addEventListener("click", () => showPanel("role-select"));
 
-function appendLog(containerId, lines, isError = false) {
+// ---- shared helpers ------------------------------------------------------
+function aiTag(usedAi) {
+  return usedAi === undefined ? "" : `<span class="ai-tag ${usedAi ? "" : "offline"}">${usedAi ? "🤖 Live Claude" : "⚙️ offline template"}</span>`;
+}
+
+function appendLog(containerId, text, usedAi, isError = false) {
   const container = $(containerId);
   const entry = document.createElement("div");
   entry.className = "log-entry" + (isError ? " error" : "");
-  entry.textContent = lines.join(" ");
+  entry.innerHTML = `${text}${isError ? "" : aiTag(usedAi)}`;
   container.prepend(entry);
 }
 
@@ -48,37 +57,96 @@ async function loadVolunteers() {
     .join("");
 }
 
-$$('.quick-picks button').forEach((btn) => {
+$$(".quick-picks button").forEach((btn) => {
   btn.addEventListener("click", () => {
     const form = btn.closest("form");
     form.querySelector("textarea").value = btn.dataset.fill;
   });
 });
 
+// ---- fan: request ---------------------------------------------------------
 $("#fan-form").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const form = e.target;
-  const payload = Object.fromEntries(new FormData(form).entries());
+  const payload = Object.fromEntries(new FormData(e.target).entries());
   try {
     const result = await api("/api/fan/request", { method: "POST", body: JSON.stringify(payload) });
-    appendLog("#fan-log", result.messages.length ? result.messages : ["(no fan-facing message generated)"]);
+    if (result.messages.length) {
+      result.messages.forEach((m) => appendLog("#fan-log", m, result.used_ai));
+    } else {
+      appendLog("#fan-log", "(no fan-facing message generated)", result.used_ai);
+    }
   } catch (err) {
-    appendLog("#fan-log", [String(err.message || err)], true);
+    appendLog("#fan-log", String(err.message || err), undefined, true);
   }
 });
 
+// ---- fan: find my seat -----------------------------------------------------
+$("#seat-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const fanForm = $("#fan-form");
+  const payload = {
+    fan_id: fanForm.fan_id.value,
+    language: fanForm.language.value,
+    from_zone: fanForm.zone.value,
+    seat_text: e.target.seat_text.value,
+  };
+  try {
+    const result = await api("/api/fan/find_seat", { method: "POST", body: JSON.stringify(payload) });
+    appendLog("#seat-log", result.directions, result.used_ai);
+  } catch (err) {
+    appendLog("#seat-log", String(err.message || err), undefined, true);
+  }
+});
+
+// ---- fan: find food nearby --------------------------------------------------
+$("#food-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const fanForm = $("#fan-form");
+  const payload = { fan_id: fanForm.fan_id.value, language: fanForm.language.value, from_zone: fanForm.zone.value };
+  try {
+    const result = await api("/api/fan/find_food", { method: "POST", body: JSON.stringify(payload) });
+    appendLog("#food-log", result.suggestions, result.used_ai);
+  } catch (err) {
+    appendLog("#food-log", String(err.message || err), undefined, true);
+  }
+});
+
+// ---- volunteer: status update ------------------------------------------------
 $("#volunteer-form").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const form = e.target;
-  const payload = Object.fromEntries(new FormData(form).entries());
+  const payload = {
+    volunteer_id: $("#volunteer-select").value,
+    text: e.target.text.value,
+  };
   try {
     const result = await api("/api/volunteer/update", { method: "POST", body: JSON.stringify(payload) });
-    appendLog("#volunteer-log", result.messages.length ? result.messages : ["(no volunteer-facing message generated)"]);
+    if (result.messages.length) {
+      result.messages.forEach((m) => appendLog("#volunteer-log", m, result.used_ai));
+    } else {
+      appendLog("#volunteer-log", "(no volunteer-facing message generated)", result.used_ai);
+    }
   } catch (err) {
-    appendLog("#volunteer-log", [String(err.message || err)], true);
+    appendLog("#volunteer-log", String(err.message || err), undefined, true);
   }
 });
 
+// ---- volunteer: where's my task ----------------------------------------------
+$("#task-location-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const payload = { volunteer_id: $("#volunteer-select").value };
+  try {
+    const result = await api("/api/volunteer/find_task_location", { method: "POST", body: JSON.stringify(payload) });
+    if (result.directions) {
+      appendLog("#task-location-log", result.directions, result.used_ai);
+    } else {
+      appendLog("#task-location-log", result.detail || "No task currently assigned.", undefined);
+    }
+  } catch (err) {
+    appendLog("#task-location-log", String(err.message || err), undefined, true);
+  }
+});
+
+// ---- supervisor -------------------------------------------------------------
 function renderSupervisorView(view) {
   const tasksBody = $("#tasks-table tbody");
   tasksBody.innerHTML = view.tasks.map((t) => `
@@ -136,7 +204,7 @@ $("#run-demo").addEventListener("click", async () => {
     const finalStep = transcript.find((s) => s.step === "final");
     if (finalStep) renderSupervisorView(finalStep.supervisor_view);
   } catch (err) {
-    appendLog("#fan-log", [String(err.message || err)], true);
+    appendLog("#fan-log", String(err.message || err), undefined, true);
   } finally {
     btn.disabled = false;
     btn.textContent = "Run scripted demo";
