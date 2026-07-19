@@ -23,7 +23,7 @@ $("#switch-role").addEventListener("click", () => showPanel("role-select"));
 
 // ---- shared helpers ------------------------------------------------------
 function aiTag(usedAi) {
-  return usedAi === undefined ? "" : `<span class="ai-tag ${usedAi ? "" : "offline"}">${usedAi ? "🤖 Live Claude" : "⚙️ offline template"}</span>`;
+  return usedAi === undefined ? "" : `<span class="ai-tag ${usedAi ? "" : "offline"}">${usedAi ? "🤖 Live AI" : "⚙️ offline template"}</span>`;
 }
 
 function appendLog(containerId, text, usedAi, isError = false) {
@@ -38,11 +38,11 @@ async function checkBackend() {
   try {
     const health = await api("/api/health");
     const badge = $("#backend-badge");
-    if (health.backend === "ClaudeBackend") {
-      badge.textContent = "Live Claude agent";
+    if (health.backend === "OpenRouterBackend") {
+      badge.textContent = `Live AI agent (${health.model || "OpenRouter"})`;
       badge.classList.add("live");
     } else {
-      badge.textContent = "Offline demo mode (no ANTHROPIC_API_KEY set)";
+      badge.textContent = "Offline demo mode (no OPENROUTER_API_KEY set)";
     }
   } catch (e) {
     $("#backend-badge").textContent = "Backend unreachable";

@@ -18,13 +18,13 @@ This is deliberately **not** another fan-concierge chatbot layered next to a sep
 
 ## GenAI usage (mandatory requirement)
 
-The orchestrator (`app/llm.py`, `ClaudeBackend`) runs a genuine Claude **tool-use loop**: Claude receives the incoming event (a fan request or volunteer update) plus a set of tools (`create_task`, `assign_or_queue`, `escalate`, `send_fan_message`, `send_volunteer_message`, `update_volunteer_status`, `resolve_task`, `get_queued_tasks` — see `app/tools.py`) and decides, turn by turn, which tools to call and in what order, including writing the translated fan/volunteer-facing messages itself. This is the multi-step, stateful agentic reasoning the hackathon's GenAI-mandatory requirement is built around — not a single prompt-in/response-out wrapper. The wayfinding features (`app/wayfinding.py`) are a second, simpler GenAI surface: single-turn Claude calls that turn structured venue facts into natural-language directions.
+The orchestrator (`app/llm.py`, `OpenRouterBackend`) runs a genuine LLM **tool-use loop** against [OpenRouter](https://openrouter.ai)'s OpenAI-compatible endpoint (default model: `poolside/laguna-m.1:free`, configurable via `OPENROUTER_MODEL` — OpenRouter is a routing gateway, not a model itself, so any tool-calling-capable model listed there works). The model receives the incoming event (a fan request or volunteer update) plus a set of tools (`create_task`, `assign_or_queue`, `escalate`, `send_fan_message`, `send_volunteer_message`, `update_volunteer_status`, `resolve_task`, `get_queued_tasks` — see `app/tools.py`) and decides, turn by turn, which tools to call and in what order, including writing the translated fan/volunteer-facing messages itself. This is the multi-step, stateful agentic reasoning the hackathon's GenAI-mandatory requirement is built around — not a single prompt-in/response-out wrapper. The wayfinding features (`app/wayfinding.py`) are a second, simpler GenAI surface: single-turn calls that turn structured venue facts into natural-language directions.
 
-**Run with `ANTHROPIC_API_KEY` set to exercise this real GenAI path** — that is the actual submission being evaluated. Every AI-generated message in the UI is tagged **🤖 Live Claude** or **⚙️ offline template** so it's never ambiguous which one produced a given response.
+**Run with `OPENROUTER_API_KEY` set to exercise this real GenAI path** — that is the actual submission being evaluated. Every AI-generated message in the UI is tagged **🤖 Live AI** or **⚙️ offline template** so it's never ambiguous which one produced a given response, and the header badge shows the exact model in use.
 
 ### Offline demo mode
 
-If no `ANTHROPIC_API_KEY` is set, the app falls back to a deterministic, keyword-based `OfflineBackend` (and matching templates in `app/wayfinding.py`) that calls the exact same tools/logic in a fixed sequence, purely so anyone cloning the repo can try the demo in seconds with zero setup. It is clearly not GenAI — it exists for convenience, not for grading, and is visibly labeled as such in the UI. **Please run the app with a real key for the actual demo/evaluation.**
+If no `OPENROUTER_API_KEY` is set, the app falls back to a deterministic, keyword-based `OfflineBackend` (and matching templates in `app/wayfinding.py`) that calls the exact same tools/logic in a fixed sequence, purely so anyone cloning the repo can try the demo in seconds with zero setup. It is clearly not GenAI — it exists for convenience, not for grading, and is visibly labeled as such in the UI. **Please run the app with a real key for the actual demo/evaluation.**
 
 ## Running it
 
@@ -34,7 +34,7 @@ source .venv/bin/activate   # or .venv\Scripts\activate on Windows
 pip install -r requirements.txt
 
 # optional — for the real GenAI path:
-cp .env.example .env        # then fill in ANTHROPIC_API_KEY
+cp .env.example .env        # then fill in OPENROUTER_API_KEY (get one at https://openrouter.ai)
 export $(cat .env | xargs)  # or use a tool like python-dotenv / your shell's env loading
 
 uvicorn app.main:app --reload
@@ -75,7 +75,7 @@ app/
   state.py      — shift-state graph (tasks, volunteers, escalations, event log), persisted via db.py
   db.py         — minimal SQLite persistence (single JSON blob, see "Scope notes" below)
   tools.py      — tool schemas + executors the orchestrator agent acts through
-  llm.py        — ClaudeBackend (real tool-use loop + single-turn generate_text) and OfflineBackend
+  llm.py        — OpenRouterBackend (real tool-use loop + single-turn generate_text) and OfflineBackend
   agent.py      — turns a fan/volunteer event into a backend call, reads back the resulting messages
   venue.py      — small seeded stadium layout (zones, section-to-gate mapping, food stalls)
   wayfinding.py — seat finder / food finder / task-location finder (AI-generated directions)
@@ -89,4 +89,4 @@ No local model weights, no bundled datasets, no frontend build artifacts — the
 
 ## Scope notes
 
-Single stadium, single shift. State persists to a local SQLite file (`shiftmind.db`, gitignored) as a single JSON blob rewritten after every mutation — deliberately simple rather than a normalized relational schema, since the actual requirement is "survives a restart," not multi-shift/multi-stadium history (that remains post-hackathon scope). 3 seeded volunteers; English/Spanish/French fully supported in offline mode (other languages route through the real Claude path or fall back to English with a note). Wayfinding runs on a small hand-authored venue layout, not real geodata. Real IoT/CV crowd sensors, production auth, native mobile apps, real SMS/telephony, and multi-stadium support are explicitly out of scope — see `outputs/prd.md` for the full MoSCoW breakdown and rationale (note: the PRD predates the wayfinding features and the role-select flow, added afterward at the user's request; the architecture section above is the source of truth for current scope).
+Single stadium, single shift. State persists to a local SQLite file (`shiftmind.db`, gitignored) as a single JSON blob rewritten after every mutation — deliberately simple rather than a normalized relational schema, since the actual requirement is "survives a restart," not multi-shift/multi-stadium history (that remains post-hackathon scope). 3 seeded volunteers; English/Spanish/French fully supported in offline mode (other languages route through the real OpenRouter/LLM path or fall back to English with a note). Wayfinding runs on a small hand-authored venue layout, not real geodata. Real IoT/CV crowd sensors, production auth, native mobile apps, real SMS/telephony, and multi-stadium support are explicitly out of scope — see `outputs/prd.md` for the full MoSCoW breakdown and rationale (note: the PRD predates the wayfinding features and the role-select flow, added afterward at the user's request; the architecture section above is the source of truth for current scope).

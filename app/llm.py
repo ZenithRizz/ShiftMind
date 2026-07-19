@@ -1,22 +1,27 @@
 """GenAI backend for the ShiftMind orchestrator.
 
-Two backends implement the same interface (`run_turn`):
+Two backends implement the same interface (`run_turn`, `generate_text`):
 
-- ClaudeBackend: a real Claude tool-use loop. Claude receives the incoming
-  event plus the tool schemas from `app.tools` and decides, turn by turn,
-  which tools to call (create_task, assign_or_queue, escalate, send_*
-  messages, ...) until it's done. This is the genuinely agentic path and is
-  what the hackathon's "GenAI mandatory" requirement is built on.
+- OpenRouterBackend: a real tool-use loop against an LLM served through
+  OpenRouter's OpenAI-compatible endpoint (https://openrouter.ai/api/v1). The
+  model decides, turn by turn, which tools to call (create_task,
+  assign_or_queue, escalate, send_* messages, ...) until it's done. This is
+  the genuinely agentic path and is what the hackathon's "GenAI mandatory"
+  requirement is built on. OpenRouter is a model-routing gateway, not a model
+  itself — which specific model runs is set via OPENROUTER_MODEL (default:
+  poolside/laguna-m.1:free).
 - OfflineBackend: a deterministic, keyword-based fallback that calls the same
   tools in a fixed sequence so the app is runnable with zero setup and no API
   key. It exists purely so reviewers can try the demo instantly; it is not a
   GenAI implementation, and running the real submission/demo should be done
-  with ANTHROPIC_API_KEY set so the ClaudeBackend path is what's evaluated.
+  with OPENROUTER_API_KEY set so the OpenRouterBackend path is what's
+  evaluated.
 
 Which backend is used is decided once, at startup, in `get_backend()`.
 """
 from __future__ import annotations
 
+import json
 import os
 from typing import Any
 
@@ -24,6 +29,7 @@ from app.state import ShiftState
 from app.tools import TOOL_SCHEMAS, ToolExecutor
 
 MAX_TOOL_TURNS = 8
+OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 
 SYSTEM_PROMPT = """You are ShiftMind, the orchestrator agent coordinating fans and volunteers \
 at a FIFA World Cup 2026 stadium. You receive one incoming event at a time (a fan request or a \
@@ -41,8 +47,10 @@ instead of it.
 - Always send a fan-facing message (in the fan's own language) confirming what's happening, and a \
 volunteer-facing message (in the volunteer's own language) when one is assigned.
 - When a volunteer reports completing a task, call resolve_task, then send_fan_message to the \
-originating fan in their language, then check get_queued_tasks for that zone and assign_or_queue \
-any that are now dispatchable since a volunteer freed up.
+originating fan_id using the fan_language resolve_task returned (you do not otherwise know the \
+fan's language in this turn — always use resolve_task's fan_language, never guess or default to \
+English), then check get_queued_tasks for that zone and assign_or_queue any that are now \
+dispatchable since a volunteer freed up.
 - Keep messages short, warm, and actionable. Never invent a volunteer or fan ID that wasn't given \
 to you or returned by a tool.
 - When you are done acting on this event, reply with a brief one-line internal summary of what \
@@ -50,51 +58,95 @@ you did (this is for logs only, not shown to the fan or volunteer).
 """
 
 
-class ClaudeBackend:
-    def __init__(self) -> None:
-        import anthropic  # imported lazily so offline mode never requires the package to be installed to run
+def _to_openai_tools(schemas: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [
+        {
+            "type": "function",
+            "function": {
+                "name": s["name"],
+                "description": s["description"],
+                "parameters": s["input_schema"],
+            },
+        }
+        for s in schemas
+    ]
 
-        self.client = anthropic.Anthropic()
-        self.model = os.environ.get("ANTHROPIC_MODEL", "claude-sonnet-5")
+
+class OpenRouterBackend:
+    def __init__(self) -> None:
+        import openai  # imported lazily so offline mode never requires the package to be installed to run
+
+        self.client = openai.OpenAI(
+            base_url=OPENROUTER_BASE_URL,
+            api_key=os.environ["OPENROUTER_API_KEY"],
+            default_headers={
+                "HTTP-Referer": os.environ.get("OPENROUTER_SITE_URL", "https://github.com/shiftmind"),
+                "X-Title": os.environ.get("OPENROUTER_SITE_NAME", "ShiftMind"),
+            },
+        )
+        self.model = os.environ.get("OPENROUTER_MODEL", "poolside/laguna-m.1:free")
+        # This model spends a large, variable chunk of its token budget on internal
+        # reasoning before writing an answer — with effort unconstrained and a tight
+        # max_tokens, it can burn the entire budget thinking and return empty content
+        # (finish_reason "length"). Capping effort and giving a generous budget avoids that.
+        self._reasoning = {"reasoning": {"effort": "low"}}
 
     def generate_text(self, system: str, user: str) -> str:
         """Single-turn generation with no tools — used by the wayfinding
         feature (app/wayfinding.py), which is a self-contained Q&A rather
         than a state-mutating orchestrator turn."""
-        response = self.client.messages.create(
-            model=self.model, max_tokens=300, system=system,
-            messages=[{"role": "user", "content": user}],
+        response = self.client.chat.completions.create(
+            model=self.model,
+            max_tokens=700,
+            messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
+            extra_body=self._reasoning,
         )
-        return "".join(block.text for block in response.content if block.type == "text").strip()
+        return (response.choices[0].message.content or "").strip()
 
     def run_turn(self, state: ShiftState, user_message: str) -> str:
         tools = ToolExecutor(state)
-        messages: list[dict[str, Any]] = [{"role": "user", "content": user_message}]
+        openai_tools = _to_openai_tools(TOOL_SCHEMAS)
+        messages: list[dict[str, Any]] = [
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": user_message},
+        ]
 
         for _ in range(MAX_TOOL_TURNS):
-            response = self.client.messages.create(
+            response = self.client.chat.completions.create(
                 model=self.model,
-                max_tokens=1024,
-                system=SYSTEM_PROMPT,
-                tools=TOOL_SCHEMAS,
+                max_tokens=2048,
                 messages=messages,
+                tools=openai_tools,
+                extra_body=self._reasoning,
             )
-            messages.append({"role": "assistant", "content": response.content})
+            message = response.choices[0].message
 
-            if response.stop_reason != "tool_use":
-                return "".join(block.text for block in response.content if block.type == "text")
+            assistant_entry: dict[str, Any] = {"role": "assistant", "content": message.content or ""}
+            if message.tool_calls:
+                assistant_entry["tool_calls"] = [
+                    {
+                        "id": tc.id,
+                        "type": "function",
+                        "function": {"name": tc.function.name, "arguments": tc.function.arguments},
+                    }
+                    for tc in message.tool_calls
+                ]
+            messages.append(assistant_entry)
 
-            tool_results = []
-            for block in response.content:
-                if block.type != "tool_use":
-                    continue
-                result = tools.run(block.name, block.input)
-                tool_results.append({
-                    "type": "tool_result",
-                    "tool_use_id": block.id,
+            if not message.tool_calls:
+                return message.content or ""
+
+            for tool_call in message.tool_calls:
+                try:
+                    args = json.loads(tool_call.function.arguments or "{}")
+                except json.JSONDecodeError:
+                    args = {}
+                result = tools.run(tool_call.function.name, args)
+                messages.append({
+                    "role": "tool",
+                    "tool_call_id": tool_call.id,
                     "content": str(result),
                 })
-            messages.append({"role": "user", "content": tool_results})
 
         return "Reached max tool-call turns for this event without a final response."
 
@@ -247,16 +299,16 @@ class OfflineBackend:
         return f"offline-mode: volunteer-reported task {created['task_id']} logged"
 
 
-_backend: ClaudeBackend | OfflineBackend | None = None
+_backend: OpenRouterBackend | OfflineBackend | None = None
 
 
-def get_backend() -> ClaudeBackend | OfflineBackend:
+def get_backend() -> OpenRouterBackend | OfflineBackend:
     global _backend
     if _backend is not None:
         return _backend
-    if os.environ.get("ANTHROPIC_API_KEY"):
+    if os.environ.get("OPENROUTER_API_KEY"):
         try:
-            _backend = ClaudeBackend()
+            _backend = OpenRouterBackend()
         except Exception:
             _backend = OfflineBackend()
     else:

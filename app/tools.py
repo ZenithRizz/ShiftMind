@@ -82,7 +82,7 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
     },
     {
         "name": "resolve_task",
-        "description": "Mark a task resolved (e.g. after a volunteer reports completion). Frees the volunteer and returns the originating fan_id/zone so you can notify the fan and retry any queued tasks in that zone.",
+        "description": "Mark a task resolved (e.g. after a volunteer reports completion). Frees the volunteer and returns the originating fan_id/zone/fan_language so you can notify the fan in their own language and retry any queued tasks in that zone.",
         "input_schema": {
             "type": "object",
             "properties": {"task_id": {"type": "integer"}},
@@ -163,9 +163,9 @@ class ToolExecutor:
         task = self.state.tasks.get(task_id)
         if task is None:
             return {"error": f"no such task {task_id}"}
-        zone, fan_id = task.zone, task.fan_id
+        zone, fan_id, language = task.zone, task.fan_id, task.language
         self.state.resolve_task(task)
-        return {"ok": True, "fan_id": fan_id, "zone": zone}
+        return {"ok": True, "fan_id": fan_id, "zone": zone, "fan_language": language}
 
     def tool_get_queued_tasks(self, zone: str) -> dict[str, Any]:
         tasks = self.state.queued_tasks_in_zone(zone)

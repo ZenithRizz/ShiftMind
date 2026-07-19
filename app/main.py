@@ -54,7 +54,12 @@ class TaskLocationIn(BaseModel):
 
 @app.get("/api/health")
 def health() -> dict:
-    return {"ok": True, "backend": get_backend().__class__.__name__}
+    backend = get_backend()
+    return {
+        "ok": True,
+        "backend": backend.__class__.__name__,
+        "model": getattr(backend, "model", None),
+    }
 
 
 @app.get("/api/volunteers")
