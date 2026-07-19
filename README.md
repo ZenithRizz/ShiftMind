@@ -11,6 +11,7 @@ An agentic GenAI coordination layer connecting fans and volunteers at FIFA World
 - [Getting started](#getting-started)
 - [Using the app](#using-the-app)
 - [The scripted demo](#the-scripted-demo)
+- [Deployment](#deployment)
 - [Testing](#testing)
 - [Project structure](#project-structure)
 - [Scope & limitations](#scope--limitations)
@@ -156,6 +157,19 @@ One button in the Supervisor view (`app/scenario.py`) replays a fixed, narratabl
 5. **Jordan** reports finishing Maria's task. He's freed up, Maria gets a translated resolution message, and Sofia's queued medical task is immediately assigned to Jordan — which is the part that actually proves the agent's decisions are driven by accumulated shift state, not just whatever message came in last.
 
 Across those five steps you get three languages, a closed request-to-resolution loop, an automatic escalation, and a state-dependent dispatch decision, all in one run.
+
+## Deployment
+
+The repo includes a `render.yaml` for deploying to [Render](https://render.com), which offers a free web service tier with no credit card required:
+
+1. Push the repo to GitHub (already done here).
+2. On Render, create a new **Blueprint** and point it at this repo — it'll pick up `render.yaml` and configure the build/start commands automatically.
+3. Set `OPENROUTER_API_KEY` in the service's environment variables (left blank in `render.yaml` on purpose, so it's never committed).
+4. Deploy. Render gives you an HTTPS URL once the build finishes.
+
+A couple of things worth knowing about the free tier: the service spins down after 15 minutes of no traffic and takes about a minute to wake back up on the next request, and the SQLite state file doesn't persist across redeploys or restarts — both are fine for a demo link, but see [Scope & limitations](#scope--limitations) if that matters for your use case.
+
+Any other host that runs a standard Python web service (Railway, Fly.io, PythonAnywhere, etc.) works too — the app just needs `pip install -r requirements.txt` and a start command of `uvicorn app.main:app --host 0.0.0.0 --port $PORT`, plus `OPENROUTER_API_KEY` set as an environment variable.
 
 ## Testing
 
