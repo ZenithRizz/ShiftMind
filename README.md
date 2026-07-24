@@ -1,4 +1,4 @@
-# ShiftMind
+# ShiftMind for Prompt_Wars
 
 An agentic GenAI coordination layer connecting fans and volunteers at FIFA World Cup 2026 stadiums. Built for the *GenAI Virtual Prompt Wars* hackathon.
 
